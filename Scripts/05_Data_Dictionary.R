@@ -22,7 +22,7 @@ if(!require(summarytools)){
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 # Source the cleaned script and the minimal selection criteria
-load("Workspace/Create_Cleaned_Data (2026-05-06).RData")
+load("Workspace/Create_Cleaned_Data002 (2026-07-22).RData")
 
 # Apply the selection criteria
 source("Scripts/04_Selection_Criteria.R")
@@ -118,5 +118,5 @@ to_keep <- c("dat_UG",
 
 rm(list = setdiff(ls(),to_keep))
 
-save.image(paste0("Workspace/Create_Cleaned_Datav0.02 (", redcap_date, ").RData"))
+save.image(paste0("Workspace/Create_Cleaned_Data002 (", redcap_date, ").RData"))
 

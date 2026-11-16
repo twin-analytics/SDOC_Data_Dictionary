@@ -6,6 +6,9 @@
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+# Clear
+rm(list = ls())
+
 # ~~~~~~~~~~~~~~~~~~~~~~~~~
 # LOAD LIBRARIES    #######
 # ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -42,17 +45,8 @@ library(dlookr)      # Data diagnosis and visualization
 # Rename the loaded data and remove the original 'data' object.
 # This is done to prevent potential overwriting when loading the next dataset.
 
-redcap_date <- "2026-08-31"
-
-# dat_UG <- local({
-#   source("Scripts/01_Redcap_Labelsv0.02.R", local = TRUE)
-#  data
-# })
-# 
-# dat_RT <- local({
-#   source("Scripts/02_RedCap_Labelsv0.03.R", local = TRUE)
-#   data
-# })
+# Analysis date
+redcap_date <- "2026-11-02"
 
 dat_UG <- local({
   source("Scripts/Redcap_Data001.R", local = TRUE)
@@ -63,6 +57,18 @@ dat_RT <- local({
   source("Scripts/Redcap_Data002.R", local = TRUE)
   data
 })
+
+
+# Updated Snapshot
+# dat_UG <- local({
+#   source("Scripts/SD_idi_redcap_data_2026-11-02.R", local = TRUE)
+#   data
+# })
+# 
+# dat_RT <- local({
+#   source("Scripts/SD_main_redcap_data_2026-11-02.R", local = TRUE)
+#   data
+# })
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # HELPER FUNCTIONS          #########
@@ -401,7 +407,7 @@ dat_clean <- dat_clean %>%
 
 # Replace blank values with NA
 dat_clean <- dat_clean %>% 
-  # Apply function na_if across all character columns
+# Apply function na_if across all character columns
   mutate(across(where(is.character), ~na_if(., "")))
 
 ## ~~~~~~~~~~~~~~~~~~~~
@@ -475,6 +481,7 @@ system.time({
 #  Remove participants with autopsy rows and 
 #  for children recorded at 12 months.
 #
+dim(dat_clean)
 
 dat_before <- dat_clean
 
@@ -525,12 +532,8 @@ dat_clean <- dat_after %>%
   group_by(studyid_adm) %>%
   slice_tail(n=1) %>%
   ungroup()
+dim(dat_clean)
 
-subset(
-  dat_clean,
-  redcap_event_name == "12 month discharge",
-  select = c(studyid_adm, redcap_event_name)
-  )
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # CHILDREN DATA GLOBAL MANIPULATION                                         ####
@@ -1751,24 +1754,30 @@ dat_clean <- dat_clean |>
     )
   )
 
+# Quick check
+table(dat_clean$dehydration_adm, useNA = "always")
+
 dat_clean <- dat_clean |>
   mutate(
 
     dehydration_who = case_when(
 
       # Screening question says NO
-      dehydration_adm == "No" ~
+      dehydration_adm == "No" | 
+        is.na(dehydration_adm)|
+        dehydration_adm == "Yes" &
+        dehydration_signs_assessed == 0 ~
         "No dehydration",
 
-      # Missing screening assessment
-        is.na(dehydration_adm) ~
-        "Not assessed",
-
-      # Screening says YES but assessment information
-      # is insufficient to classify
-      dehydration_adm == "Yes" &
-        dehydration_signs_assessed == 0 ~
-        "Not assessed",
+      # # Missing screening assessment
+      #   is.na(dehydration_adm) ~
+      #   "Not assessed",
+      # 
+      # # Screening says YES but assessment information
+      # # is insufficient to classify
+      # dehydration_adm == "Yes" &
+      #   dehydration_signs_assessed == 0 ~
+      #   "Not assessed",
 
       # Severe dehydration
       dehydration_adm == "Yes" &
@@ -1790,28 +1799,9 @@ dat_clean <- dat_clean |>
     )
   )
 
-# Combine No dehydration and Not assessed
-
-
 # Verify
-table(
-  dat_clean$dehydration_adm,
-  useNA = "ifany"
-) 
-
-with(
-  dat_clean, 
-  table(
-  dehydration_adm,
-  dehydration_who
-  )
-)
+with(dat_clean, table(dehydration_who, useNA = "ifany"))
  
-table(
- dat_clean$dehydration_who,
-  useNA = "ifany"
-)
-
 dat_clean %>%
   count(
     dehydration_adm,
