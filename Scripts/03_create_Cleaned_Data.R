@@ -19,6 +19,7 @@ library(expss)     # Manage and preserve variable labels
 library(janitor)   # Clean variable names
 library(here)      # Simplify relative file paths
 library(dplyr)     # Data manipulation (part of tidyverse)
+library(forcats)
 library(sjlabelled)# Label handling for survey data
 library(Hmisc)     # Label management, summary stats
 library(sjmisc)
@@ -49,12 +50,12 @@ library(dlookr)      # Data diagnosis and visualization
 redcap_date <- "2026-11-02"
 
 dat_UG <- local({
-  source("Scripts/Redcap_Data001.R", local = TRUE)
+  source("Scripts/01_Redcap_Data.R", local = TRUE)
   data
 })
 
 dat_RT <- local({
-  source("Scripts/Redcap_Data002.R", local = TRUE)
+  source("Scripts/02_Redcap_Data.R", local = TRUE)
   data
 })
 
@@ -375,15 +376,29 @@ unsure_97 <- c("oxygenavail_adm")
 not_sure <- c(Unknown_97, Dont_know_97, unsure_97, dont_know_3, dont_know_4,
               dont_know_5, dont_know_7)
 
+# Save all existing REDCap variable labels before mutating
+ saved_labels <- lapply(dat_clean, attr, "label")
+
 # Replace 97 or text equivalents ("Dont know", "Unsure", etc.) with NA
 dat_clean <- dat_clean %>%
-  mutate(across(any_of(not_sure), 
+  mutate(across(any_of(not_sure),
                 ~ factor(case_when(
-                  . %in% c(97, "97", "Dont know", "Don't know", 
+                  . %in% c(97, "97", "Dont know", "Don't know",
                            "Not sure", "Unsure", "Unknown") ~ NA,
                   TRUE ~ .)
                 )))
 
+# Reapply labels
+var_label(dat_clean) <- saved_labels
+
+# for (col in names(saved_labels)) {
+#   attr(dat_clean[[col]], "label") <- saved_labels[[col]]
+# }
+
+# Verify counts and factor level order on vaccmeasles_adm
+table(dat_clean$vaccmeasles_adm, useNA = "always")
+attr(dat_clean$vaccmeasles_adm, "label")
+levels(dat_clean$vaccmeasles_adm)
 
 ## ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 ## Re-level Yes/No Variables ####
@@ -1945,20 +1960,19 @@ derived_labels  <- tibble::tribble(
   "damareason_new_6", "Few/No health workers to provide care to their children",
   "damareason_new_7", "No hope for improvement",
   "damareason_new_8", "Poor/non-respectful care",
-  "damareason_new_97", "Dont know",
+   "damareason_new_97", "Dont know",
   "damareason_new_98", "Other"
 )
 
-# Save variable labels 
-derived_labels <- setNames(
-  derived_labels$Label,
-  derived_labels$Variable
-)
+# Keep only labels for columns that actually exist in dat_clean
+valid_labels <- as.list(derived_labels[names(derived_labels) %in% names(dat_clean)])
 
-# Restore labels using the helper function
-dat_clean <- apply_labels(
-   dat_clean,
-   derived_labels)
+# Apply all variable labels
+var_label(dat_clean) <- valid_labels
+
+# Verify
+var_label(dat_clean$egfr_adm)
+var_label(dat_clean$creatinine_mgdl_new)
 
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -22,7 +22,7 @@ if(!require(summarytools)){
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 # Source the cleaned script and the minimal selection criteria
-load("Workspace/Create_Cleaned_Data002 (2026-07-22).RData")
+load("Workspace/Create_Cleaned_Data002 (2026-11-02).RData")
 
 # Apply the selection criteria
 source("Scripts/04_Selection_Criteria.R")

@@ -16,8 +16,8 @@ library(tidyverse)
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 scripts <- c(
-  "Scripts/01_Redcap_Labelsv0.02.R",
-  "Scripts/02_RedCap_Labelsv0.03.R",
+  "Scripts/01_Redcap_Data.R",
+  "Scripts/02_Redcap_Data.R",
   "Scripts/03_create_Cleaned_Data.R",
   "Scripts/04_Selection_Criteria.R",
   "Scripts/05_Data_Dictionary.R"
