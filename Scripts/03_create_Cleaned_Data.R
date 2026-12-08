@@ -92,7 +92,7 @@ apply_labels <- function(data,
 
 # Filter patients 
 RT_Patients <- dat_RT %>% 
-  filter(country_adm != "uganda")
+  filter(country_adm.factor != "Uganda")
 
 dat_RT <- dat_RT %>% 
   filter(studyid_adm %in% RT_Patients$studyid_adm)
@@ -1989,6 +1989,6 @@ to_keep <- c("dat_UG",
 
 rm(list = setdiff(ls(), to_keep))
 
-save.image(paste0("Workspace/Create_Cleaned_Data002 (", redcap_date, ").RData"))
+# save.image(paste0("Workspace/Create_Cleaned_Data002 (", redcap_date, ").RData"))
 
 
