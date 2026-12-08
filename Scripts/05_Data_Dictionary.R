@@ -17,15 +17,15 @@ if(!require(summarytools)){
 }
 
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Import Datasets               ##### 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-# Source the cleaned script and the minimal selection criteria
-load("Workspace/Create_Cleaned_Data002 (2026-11-02).RData")
-
-# Apply the selection criteria
-source("Scripts/04_Selection_Criteria.R")
+# # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# # Import Datasets               ##### 
+# # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# 
+# # Source the cleaned script and the minimal selection criteria
+# load("Workspace/Create_Cleaned_Data002 (2026-11-02).RData")
+# 
+# # Apply the selection criteria
+# source("Scripts/04_Selection_Criteria.R")
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # DATA DICTIONARY         ######
@@ -112,7 +112,6 @@ cat("Data dictionary saved to:", output_file, "\n")
 to_keep <- c("dat_UG",
              "dat_RT",
              "dat_raw",
-             "dat_subset",
              "dat_clean",
              "redcap_date")
 
