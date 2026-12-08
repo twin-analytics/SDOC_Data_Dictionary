@@ -52,7 +52,7 @@ sum(is.na(dat_clean$is_pilot_adm))
 
 pilot_exclude <-subset(dat_clean, is_pilot_adm == "Yes")
 dat_clean <- subset(dat_clean, is_pilot_adm != "Yes"|is.na(is_pilot_adm))
-n_distinct(pilot_exclude$is_pilot_adm)
+n_distinct(pilot_exclude$studyid_adm)
 n_distinct(dat_clean$studyid_adm)
 
 # Testing data:
