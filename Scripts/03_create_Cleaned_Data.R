@@ -25,6 +25,9 @@ library(Hmisc)     # Label management, summary stats
 library(sjmisc)
 library(labelled)
 library(zscorer)   # WHO child growth z-scores
+library(childsds)
+library(anthroplus)
+library(cdcanthro)
 library(lubridate)
 library(officer)
 library(flextable)
@@ -32,7 +35,6 @@ library(patchwork)
 library(ggplot2)
 library(collapse)
 library(mice)        # for multiple imputation
-
 
 # For Exploratory Data Analysis
 library(DataExplorer)# Automated data exploration
@@ -59,17 +61,6 @@ dat_RT <- local({
   data
 })
 
-
-# Updated Snapshot
-# dat_UG <- local({
-#   source("Scripts/SD_idi_redcap_data_2026-11-02.R", local = TRUE)
-#   data
-# })
-# 
-# dat_RT <- local({
-#   source("Scripts/SD_main_redcap_data_2026-11-02.R", local = TRUE)
-#   data
-# })
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # HELPER FUNCTIONS          #########
@@ -122,6 +113,8 @@ setdiff(colnames(dat_RT)[!grepl("\\.factor$", colnames(dat_RT))], colnames(dat_U
 # dat_raw <- bind_rows(
 #   dat_UG, dat_RT
 # )
+# Re-attach redcap labels
+# var_label(dat_raw) <- labels_UG
 
 # Extract labels
 labels_UG <- var_label(dat_UG)
@@ -790,7 +783,7 @@ hypoxemia_dis = factor(
 ),
 
 # Hypoxia
-hypoxia = factor(
+hypoxia_dis = factor(
   case_when(
     is.na(spo2_dis) ~ NA_character_,
     spo2_dis < 95 ~ "Checked",
@@ -924,7 +917,6 @@ dat_clean <- dat_clean |>
     )
   )
 
-
 # Refactor
 dat_clean$spo2_adm_cat <- factor(
   dat_clean$spo2_adm_cat,
@@ -987,32 +979,22 @@ table(dat_clean$childedulevel_adm_new)
 # Anthropometry Derived ####
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-# Recode sex to numeric (1 = male, 2 = female)
-dat_clean$sex_adm_new <- factor(
-  ifelse(dat_clean$sex_adm == "Male", "Male",
-         ifelse(dat_clean$sex_adm == "Female", "Female", NA)),
-  levels = c("Female", "Male")  # Female is reference group
-)
+# # Recode sex to numeric (1 = male, 2 = female)
+dat_clean$sex_adm_new <- factor(dat_clean$sex_adm, levels = c("Female", "Male"))
+dat_clean$sex_adm_num <- as.numeric(dat_clean$sex_adm_new, levels = c("Female", "Male"))
+# # Verify
 table(dat_clean$sex_adm_new)
+table(dat_clean$sex_adm_num)
 
-# Convert MUAC to cm 
+# # Convert MUAC to cm
 dat_clean$muac_cm <- dat_clean$muac_mm_adm / 10
 
-# Convert age to days FIRST
+# # Convert age to days FIRST
 dat_clean$agecalc_days <- dat_clean$agecalc_adm * (365.25 / 12)
 
 dat_clean$sex_adm_wgsr <- ifelse(dat_clean$sex_adm == "Male", 1,
                                  ifelse(dat_clean$sex_adm == "Female", 2, NA))
-
-dat_clean <- addWGSR(
-  data       = dat_clean,
-  sex        = "sex_adm_wgsr",
-  firstPart  = "weight_kg_adm",
-  secondPart = "agecalc_days",
-  index      = "wfa",
-  output     = "weight_for_age"
-)
-
+# Height for age zscores
 dat_clean <- addWGSR(
   data       = dat_clean,
   sex        = "sex_adm_wgsr",
@@ -1022,6 +1004,7 @@ dat_clean <- addWGSR(
   output     = "height_for_age"
 )
 
+# BMI for age zscores
 dat_clean <- addWGSR(
   data       = dat_clean,
   sex        = "sex_adm_wgsr",
@@ -1032,32 +1015,92 @@ dat_clean <- addWGSR(
   output     = "bmi_for_age"
 )
 
-# Verify they are now numeric vectors
-class(dat_clean$weight_for_age)
-class(dat_clean$height_for_age)
-class(dat_clean$bmi_for_age)
-summary(dat_clean$agecalc_adm)
-sum(!is.na(dat_clean$height_for_age))
-sum(!is.na(dat_clean$bmi_for_age))
-sum(!is.na(dat_clean$weight_for_age))
+# Weight-for-age Z-score (CDC 2000 reference, covers ages 2 to 20 years)
+cdc_res <- cdc_z(
+  data = dat_clean |> mutate(
+    age_months = as.numeric(agecalc_adm),
+    sex    = ifelse(tolower(as.character(sex_adm)) == "male", 1, 2),
+    wt_kg  = as.numeric(weight_kg_adm),
+    ht_cm  = as.numeric(height_cm_adm)
+  ),
+  age = age_months,
+  wt  = wt_kg,
+  ht  = ht_cm
+)
 
-head(dat_clean$height_for_age[!is.na(dat_clean$height_for_age)])
-head(dat_clean$bmi_for_age[!is.na(dat_clean$bmi_for_age)])
-head(dat_clean$weight_for_age[!is.na(dat_clean$weight_for_age)])
+# Attach CDC Weight-for-Age Z-score (waz)
+dat_clean$weight_for_age <- cdc_res$waz
+
+# Verify results across all three anthropometric z-scores
+summary(dat_clean[, c("weight_for_age", "height_for_age", "bmi_for_age")])
+
+# RESPIRATORY RATE 
+# Get the average for the two measurements at admission
+dat_clean$ave_rr_brpm_app_adm <- rowMeans(
+  dat_clean[, c("rr_brpm_app_adm", "rr2_brpm_app_adm")], na.rm=TRUE)
+dat_clean$ave_rr_brpm_app_adm[is.na(dat_clean$ave_rr_brpm_app_adm)] <- NA
+
+# Verify
+summary(dat_clean$ave_rr_brpm_app_adm)
+
+# Get the average respiratory at discharge
+dat_clean$ave_rr_brpm_app_dis <- rowMeans(
+  dat_clean[, c("rr_brpm_app_dis", "rr2_brpm_app_dis")], na.rm=TRUE)
+dat_clean$ave_rr_brpm_app_dis[is.na(dat_clean$ave_rr_brpm_app_dis)] <- NA
+
+# Verify
+summary(dat_clean$ave_rr_brpm_app_dis)
+
+#  RESPIRATORY RATE ZSCORE AT ADMISSION
+# Assign age range intervals using cut
+idx <- cut(
+  as.numeric(dat_clean$agecalc_adm_new),
+  breaks = c(5, 6, 8, 12, 15, 17),
+  right = FALSE,
+  labels = FALSE
+)
+
+# Heart rate 1st, 50th, and 99th centiles
+hr_p01 <- c(74, 69, 64, 59, 56)[idx]
+hr_p50 <- c(105, 100, 94, 86, 83)[idx]
+hr_p99 <- c(146, 141, 135, 127, 122)[idx]
+
+# Respiratory rate 1st, 50th, and 99th centiles
+rr_p01 <- c(18, 17, 16, 14, 13)[idx]
+rr_p50 <- c(23, 22, 20, 20, 20)[idx]
+rr_p99 <- c(32, 31, 29, 28, 28)[idx]
+
+# Helper function for split-normal Z-score
+calc_z <- function(obs, p01, p50, p99) {
+  obs <- as.numeric(obs)
+  ifelse(
+    obs >= p50,
+    2.3263 * (obs - p50) / (p99 - p50),
+    2.3263 * (obs - p50) / (p50 - p01)
+  )
+}
+
+# Calculate Z-scores
+dat_clean$hr_zscore_adm <- calc_z(dat_clean$hr_bpm_adm, hr_p01, hr_p50, hr_p99)
+dat_clean$rr_zscore_adm <- calc_z(dat_clean$ave_rr_brpm_app_adm, rr_p01, rr_p50, rr_p99)
+dat_clean$rr_zscore_dis <- calc_z(dat_clean$ave_rr_brpm_app_dis, rr_p01, rr_p50, rr_p99)
+
+# Quick summary check
+summary(dat_clean[, c("hr_zscore_adm", "rr_zscore_adm", "rr_zscore_dis")])
+
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Z-score classifications                              #######
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-
 # Weight-for-age Z score
 dat_clean$weight_for_age_cat <- factor(
   case_when(
-  dat_clean$weight_for_age < -3              ~ "<-3",
+  dat_clean$weight_for_age < -3 ~ "<-3",
   dat_clean$weight_for_age >= -3 &
-    dat_clean$weight_for_age < -2            ~ "-3 to -2",
-  dat_clean$weight_for_age >= -2             ~ ">-2",
-  TRUE                             ~ NA_character_
+    dat_clean$weight_for_age < -2 ~ "-3 to -2",
+  dat_clean$weight_for_age >= -2 ~ ">-2",
+  TRUE ~ NA_character_
  ),
  levels = c(">-2", "-3 to -2", "<-3") # >-2 is reference group (healthy)
 )
@@ -1065,11 +1108,11 @@ dat_clean$weight_for_age_cat <- factor(
 # Length/Height-for-age Z score
 dat_clean$height_for_age_cat <- factor(
   case_when(
-  dat_clean$height_for_age < -3              ~ "<-3",
+  dat_clean$height_for_age < -3 ~ "<-3",
   dat_clean$height_for_age >= -3 &
-    dat_clean$height_for_age < -2            ~ "-3 to -2",
-  dat_clean$height_for_age >= -2             ~ ">-2",
-  TRUE                             ~ NA_character_
+    dat_clean$height_for_age < -2 ~ "-3 to -2",
+  dat_clean$height_for_age >= -2 ~ ">-2",
+  TRUE ~ NA_character_
 ),
 levels = c(">-2", "-3 to -2", "<-3") # >-2 is reference group (healthy)
 )
@@ -1077,27 +1120,19 @@ levels = c(">-2", "-3 to -2", "<-3") # >-2 is reference group (healthy)
 # BMI Z score
 dat_clean$bmi_for_age_cat <- factor(
   case_when(
-  dat_clean$bmi_for_age < -3              ~ "<-3",
+  dat_clean$bmi_for_age < -3 ~ "<-3",
   dat_clean$bmi_for_age >= -3 &
-    dat_clean$bmi_for_age < -2            ~ "-3 to -2",
-  dat_clean$bmi_for_age >= -2             ~ ">-2",
-  TRUE                             ~ NA_character_
+    dat_clean$bmi_for_age < -2 ~ "-3 to -2",
+  dat_clean$bmi_for_age >= -2 ~ ">-2",
+  TRUE ~ NA_character_
 ),
 levels = c(">-2", "-3 to -2", "<-3") # >-2 is reference group (healthy)
 )
 
-
 # Quick check
 table(dat_clean$height_for_age_cat,  useNA = "always")
-table(dat_clean$height_for_age_cat,  useNA = "always")
+table(dat_clean$weight_for_age_cat,  useNA = "always")
 table(dat_clean$bmi_for_age_cat,  useNA = "always")
-summary(dat_clean[, c("bmi_for_age","weight_for_age","height_for_age")])
-
-summary(dat_clean$spo2site1_pc_oxi_dis)
-summary(dat_clean$spo2site2_pc_oxi_dis)
-summary(dat_clean$spo2other_dis)
-summary(dat_clean$spo2_adm)
-summary(dat_clean$spo2_dis)
 
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1521,121 +1556,96 @@ table(dat_clean$urine_color_cat)
 creatininemgdl_adm = as.numeric(unclass(zap_labels(dat_clean$creatininemgdl_adm)))
 creatinineumoll_adm = as.numeric(unclass(zap_labels(dat_clean$creatinineumoll_adm)))
 
-# Implausible mg/dL values (<0.2 or >10)
-bad_mgdl <- dat_clean %>%
-  filter(creatininemgdl_adm < 0.2 | creatininemgdl_adm > 10)
+# # Implausible mg/dL values (<0.2 or >10)
+# bad_mgdl <- dat_clean %>%
+#   filter(creatininemgdl_adm < 0.2 | creatininemgdl_adm > 10)
+# 
+# # Implausible µmol/L values (<20 or >2000)
+# bad_umol <- dat_clean %>%
+#   filter(creatinineumoll_adm < 20 | creatinineumoll_adm > 2000)
+# 
+# nrow(bad_mgdl)
+# nrow(bad_umol)
 
-# Implausible µmol/L values (<20 or >2000)
-bad_umol <- dat_clean %>%
-  filter(creatinineumoll_adm < 20 | creatinineumoll_adm > 2000)
+# Q1 <- quantile(dat_clean$creatinineumoll_adm, 0.25, na.rm = TRUE)
+# Q3 <- quantile(dat_clean$creatinineumoll_adm, 0.75, na.rm = TRUE)
+# IQR_val <- IQR(dat_clean$creatinineumoll_adm, na.rm = TRUE)
+# 
+# upper_limit <- Q3 + 1.5 * IQR_val
+# 
+# extreme_rows <- dat_clean %>%
+#   filter(creatinineumoll_adm > upper_limit) %>% 
+#   select(studyid_adm, country_adm, creatinineumoll_adm, creatininemgdl_adm)
+# print(extreme_rows, n=Inf)
 
-nrow(bad_mgdl)
-nrow(bad_umol)
+# boxplot(
+#   dat_clean$creatinineumoll_adm,
+#   main = "Creatinine µmol/L"
+#   )
+# 
+# hist(
+#   dat_clean$creatinineumoll_adm,
+#   breaks = 50,
+#   main = "Creatinine µmol/L Distribution"
+#   )
 
-Q1 <- quantile(dat_clean$creatinineumoll_adm, 0.25, na.rm = TRUE)
-Q3 <- quantile(dat_clean$creatinineumoll_adm, 0.75, na.rm = TRUE)
-IQR_val <- IQR(dat_clean$creatinineumoll_adm, na.rm = TRUE)
-
-upper_limit <- Q3 + 1.5 * IQR_val
-
-extreme_rows <- dat_clean %>%
-  filter(creatinineumoll_adm > upper_limit) %>% 
-  select(studyid_adm, country_adm, creatinineumoll_adm, creatininemgdl_adm)
-
-nrow(extreme_rows)
-
-summary(dat_clean$creatininemgdl_adm)
-summary(dat_clean$creatinineumoll_adm)
-summary(bad_mgdl$creatininemgdl_adm)
-summary(bad_umol$creatinineumoll_adm)
-
-bad_umol %>%
-  count(country_adm)
-
-boxplot(
-  dat_clean$creatinineumoll_adm,
-  main = "Creatinine µmol/L"
-  )
-
-hist(
-  dat_clean$creatinineumoll_adm,
-  breaks = 50,
-  main = "Creatinine µmol/L Distribution"
-  )
-
-dat_clean <- dat_clean %>%
+dat_clean <- dat_clean |>
   mutate(
-    # Clean implausible values first
-    creatininemgdl_clean = ifelse(
-      creatininemgdl_adm < 0.2 | creatininemgdl_adm > 10,
-      NA_real_,
-      creatininemgdl_adm
-    ),
+    creat_mgdl_raw  = as.vector(as.numeric(creatininemgdl_adm)),
+    creat_umoll_raw = as.vector(as.numeric(creatinineumoll_adm)),
     
-    creatinineumoll_clean = ifelse(
-      creatinineumoll_adm < 20 | creatinineumoll_adm > 2000,
-      NA_real_,
-      creatinineumoll_adm
-    ),
-    
-    # Harmonize into mg/dL
+    # Harmonize units: values < 15 in umol/L column are already in mg/dL
     creatinine_mgdl_new = case_when(
-      !is.na(creatininemgdl_clean)  ~ creatininemgdl_clean,
-      !is.na(creatinineumoll_clean) ~ creatinineumoll_clean / 88.4,
+      !is.na(creat_mgdl_raw) ~ creat_mgdl_raw,
+      !is.na(creat_umoll_raw) & creat_umoll_raw < 15 ~ creat_umoll_raw,
+      !is.na(creat_umoll_raw) ~ creat_umoll_raw / 88.4,
       TRUE ~ NA_real_
     ),
     
-    # Height numeric
-    height_cm_adm = as.numeric(height_cm_adm),
+    # Remove biologically implausible values (< 0.10 or > 15 mg/dL)
+    # creatinine_mgdl_new = ifelse(
+    #   !is.na(creatinine_mgdl_new) & (creatinine_mgdl_new < 0.10 | creatinine_mgdl_new > 15),
+    #   NA_real_,
+    #   creatinine_mgdl_new
+    # ),
     
-    # Calculate eGFR (Schwartz formula)
+    # Calculate eGFR (Bedside Schwartz formula)
     egfr_adm = ifelse(
-      !is.na(height_cm_adm) &
-        !is.na(creatinine_mgdl_new) &
-        creatinine_mgdl_new > 0,
-      0.413 * height_cm_adm / creatinine_mgdl_new,
+      !is.na(height_cm_adm) & !is.na(creatinine_mgdl_new),
+      0.413 * as.numeric(height_cm_adm) / creatinine_mgdl_new,
       NA_real_
     )
-  )
+  ) |>
+  select(-creat_mgdl_raw, -creat_umoll_raw)
 
+# Verify
+summary(dat_clean[, c("creatinine_mgdl_new", "egfr_adm")])
+
+# Create categories 
 dat_clean <- dat_clean |>
   mutate(
     egfr_adm_cat = factor(
       case_when(
         is.na(egfr_adm) ~ NA_character_,
-        egfr_adm >= 90  ~ "Normal (≥90)",
-        egfr_adm >= 30  ~ "Reduced kidney function (30–89)",
-        TRUE            ~ "Severe kidney dysfunction (<30)"
+        egfr_adm >= 90  ~ "Normal",
+        egfr_adm >= 30  ~ "Reduced kidney function",
+        TRUE            ~ "Severe kidney dysfunction"
       ),
       levels = c(
-        "Normal (≥90)",
-        "Reduced kidney function (30–89)",
-        "Severe kidney dysfunction (<30)"
+        "Normal",
+        "Reduced kidney function",
+        "Severe kidney dysfunction"
       )
     )
   )
-
-table(dat_clean$egfr_adm_cat)
-
-View(subset(dat_clean, studyid_adm == "0002-8P-HM-335"))
-
-extreme_rows %>%
-  filter(grepl("0002-8P-HM-335", studyid_adm))
-
-summary(dat_clean$egfr_adm)
-summary(dat_clean$creatinineumoll_adm)
-
-write.csv(extreme_rows, "Results/Extreme_rows.csv")
+# Verify
+table(dat_clean$egfr_adm_cat, useNA = "always")
 
 # DEHYDRATION VARIABLES
 table(dat_clean$dehydrationappearance_adm, useNA = "ifany")
-
 table(dat_clean$dehydrationeyes_adm, useNA = "ifany")
-
 table(dat_clean$dehydrationthirst_adm, useNA = "ifany")
-
 table(dat_clean$dehydrationturgor_adm, useNA = "ifany")
-
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # WHO  DEHYDRATION CLASSIFICATION                         #####      

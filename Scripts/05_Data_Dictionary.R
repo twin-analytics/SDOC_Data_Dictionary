@@ -83,6 +83,11 @@ dat_clean <- dat_clean %>%
 dat_dict <- dat_clean %>% 
   select(everything(), -studyid_adm)
 
+# Relocate variables
+dat_dict <- dat_dict |> 
+  relocate(starts_with("ses"),
+           .after = possessions_adm_96)
+
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
 # Create Data Dictionary       ######
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
